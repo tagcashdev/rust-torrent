@@ -6,11 +6,13 @@ import { Button } from "./Button";
 import { ModalBody } from "../modal/ModalBody";
 import { ModalFooter } from "../modal/ModalFooter";
 import { FormInput } from "../forms/FormInput";
+import { useT } from "../../i18n";
 
 export const MagnetInput = ({ className }: { className?: string }) => {
   const [magnet, setMagnet] = useState<string | null>(null);
   const [inputValue, setInputValue] = useState("");
   const [modalIsOpen, setModalIsOpen] = useState(false);
+  const t = useT();
 
   const submit = () => {
     setMagnet(inputValue);
@@ -34,10 +36,10 @@ export const MagnetInput = ({ className }: { className?: string }) => {
         resetData={() => setMagnet(null)}
       >
         <CgLink className="text-blue-500 group-hover:text-white dark:text-white" />
-        <div>Add Torrent from Magnet / URL</div>
+        <div>{t("upload.magnetOrUrl")}</div>
       </UploadButton>
 
-      <Modal isOpen={modalIsOpen} onClose={clear} title="Add torrent">
+      <Modal isOpen={modalIsOpen} onClose={clear} title={t("upload.magnetOrUrl")}>
         <ModalBody>
           <FormInput
             autoFocus
@@ -50,16 +52,16 @@ export const MagnetInput = ({ className }: { className?: string }) => {
               }
             }}
             placeholder="magnet:?xt=urn:btih:..."
-            help="Enter magnet or HTTP(S) URL to the .torrent"
+            help={t("upload.magnetPrompt")}
           />
         </ModalBody>
 
         <ModalFooter>
           <Button variant="cancel" onClick={clear}>
-            Cancel
+            {t("upload.cancel")}
           </Button>
           <Button disabled={!inputValue} variant="primary" onClick={submit}>
-            Add
+            {t("upload.add")}
           </Button>
         </ModalFooter>
       </Modal>

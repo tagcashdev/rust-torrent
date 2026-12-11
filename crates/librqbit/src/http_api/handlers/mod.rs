@@ -1,9 +1,12 @@
+mod categories;
 mod configure;
 mod dht;
+mod fs;
 mod logging;
 mod other;
 mod playlist;
 mod streaming;
+mod tmdb;
 mod torrents;
 
 use std::sync::Arc;
@@ -90,6 +93,8 @@ pub fn make_api_router(state: ApiState) -> Router {
         .route("/torrents/{id}/stats", get(torrents::h_torrent_stats_v0))
         .route("/torrents/{id}/stats/v1", get(torrents::h_torrent_stats_v1))
         .route("/torrents/{id}/peer_stats", get(torrents::h_peer_stats))
+        .route("/torrents/{id}/renames", get(torrents::h_torrent_renames_get))
+        .route("/torrents/{id}/tmdb", get(tmdb::h_torrent_tmdb))
         .route(
             "/torrents/{id}/peer_stats/prometheus",
             get(torrents::h_peer_stats_prometheus),
@@ -105,10 +110,19 @@ pub fn make_api_router(state: ApiState) -> Router {
             "/torrents/{id}/stream/{file_id}/{*filename}",
             get(streaming::h_torrent_stream_file),
         )
-        .route("/torrents/limits", get(configure::h_get_session_ratelimits));
+        .route("/torrents/limits", get(configure::h_get_session_ratelimits))
+        .route("/categories", get(categories::h_categories_list))
+        .route("/fs/browse", get(fs::h_fs_browse))
+        .route("/tmdb/config", get(tmdb::h_tmdb_config_get));
 
     if !state.opts.read_only {
         api_router = api_router
+            .route("/tmdb/config", post(tmdb::h_tmdb_config_post))
+            .route("/categories", post(categories::h_categories_upsert))
+            .route(
+                "/categories/{name}",
+                axum::routing::delete(categories::h_categories_delete),
+            )
             .route("/torrents", post(torrents::h_torrents_post))
             .route(
                 "/torrents/limits",
@@ -129,6 +143,22 @@ pub fn make_api_router(state: ApiState) -> Router {
             .route(
                 "/torrents/{id}/delete",
                 post(torrents::h_torrent_action_delete),
+            )
+            .route(
+                "/torrents/{id}/move",
+                post(torrents::h_torrent_action_move),
+            )
+            .route(
+                "/torrents/{id}/reannounce",
+                post(torrents::h_torrent_action_reannounce),
+            )
+            .route(
+                "/torrents/{id}/recheck",
+                post(torrents::h_torrent_action_recheck),
+            )
+            .route(
+                "/torrents/{id}/rename_file",
+                post(torrents::h_torrent_rename_file),
             )
             .route(
                 "/torrents/{id}/update_only_files",

@@ -2,10 +2,15 @@ import { useMemo, useCallback, useEffect, useState, useRef } from "react";
 import { Virtuoso } from "react-virtuoso";
 import { TorrentListItem } from "../../api-types";
 import { TorrentTableRow } from "./TorrentTableRow";
+import { TorrentContextMenu } from "./TorrentContextMenu";
+import { DeleteTorrentModal } from "../modal/DeleteTorrentModal";
+import { MoveTorrentModal } from "../modal/MoveTorrentModal";
+import { RenameFilesModal } from "../modal/RenameFilesModal";
 import { useUIStore } from "../../stores/uiStore";
 import { Spinner } from "../Spinner";
 import { TableHeader } from "./TableHeader";
 import { isTorrentVisible, SortDirection } from "../../helper/torrentFilters";
+import { useT } from "../../i18n";
 
 // Extended sort columns for table view (includes columns not in card view)
 export type TableSortColumn =
@@ -79,6 +84,7 @@ export const TorrentTable: React.FC<TorrentTableProps> = ({
   const statusFilter = useUIStore((state) => state.statusFilter);
 
   const normalizedQuery = searchQuery.toLowerCase().trim();
+  const t = useT();
 
   // Local sorting state
   const [sortColumn, setSortColumnState] =
@@ -86,6 +92,23 @@ export const TorrentTable: React.FC<TorrentTableProps> = ({
   const [sortDirection, setSortDirectionState] = useState<SortDirection>(
     DEFAULT_SORT_DIRECTION,
   );
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    targetId: number;
+  } | null>(null);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [torrentsToDelete, setTorrentsToDelete] = useState<
+    Pick<TorrentListItem, "id" | "name">[]
+  >([]);
+  const [torrentsToMove, setTorrentsToMove] = useState<
+    Pick<TorrentListItem, "id" | "name">[]
+  >([]);
+  const [showMoveModal, setShowMoveModal] = useState(false);
+  const [torrentToRename, setTorrentToRename] = useState<Pick<
+    TorrentListItem,
+    "id" | "name"
+  > | null>(null);
 
   const setSortColumn = useCallback((column: TableSortColumn) => {
     setSortColumnState((prevColumn) => {
@@ -186,6 +209,17 @@ export const TorrentTable: React.FC<TorrentTableProps> = ({
     [selectRange, selectTorrent],
   );
 
+  const handleRowContextMenu = useCallback(
+    (torrent: TorrentListItem, e: React.MouseEvent) => {
+      e.preventDefault();
+      if (!selectedTorrentIds.has(torrent.id)) {
+        selectTorrent(torrent.id);
+      }
+      setContextMenu({ x: e.clientX, y: e.clientY, targetId: torrent.id });
+    },
+    [selectedTorrentIds, selectTorrent],
+  );
+
   // Item renderer for react-virtuoso
   const itemContent = useCallback(
     (index: number) => {
@@ -197,10 +231,17 @@ export const TorrentTable: React.FC<TorrentTableProps> = ({
           isSelected={selectedTorrentIds.has(torrent.id)}
           onRowClick={handleRowClick}
           onCheckboxChange={toggleSelection}
+          onContextMenu={handleRowContextMenu}
         />
       );
     },
-    [filteredTorrents, selectedTorrentIds, handleRowClick, toggleSelection],
+    [
+      filteredTorrents,
+      selectedTorrentIds,
+      handleRowClick,
+      toggleSelection,
+      handleRowContextMenu,
+    ],
   );
 
   if (loading) {
@@ -214,8 +255,8 @@ export const TorrentTable: React.FC<TorrentTableProps> = ({
   if (!torrents || torrents.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center h-64 text-tertiary">
-        <p className="text-lg">No torrents</p>
-        <p className="">Add a torrent to get started</p>
+        <p className="text-lg">{t("empty.noTorrents")}</p>
+        <p className="">{t("empty.addToStart")}</p>
       </div>
     );
   }
@@ -240,7 +281,7 @@ export const TorrentTable: React.FC<TorrentTableProps> = ({
             <th className="w-8 px-1 py-3"></th>
             <TableHeader
               column="id"
-              label="ID"
+              label={t("table.id")}
               sortColumn={sortColumn}
               sortDirection={sortDirection}
               onSort={handleSort}
@@ -249,7 +290,7 @@ export const TorrentTable: React.FC<TorrentTableProps> = ({
             />
             <TableHeader
               column="name"
-              label="Name"
+              label={t("table.name")}
               sortColumn={sortColumn}
               sortDirection={sortDirection}
               onSort={handleSort}
@@ -257,7 +298,7 @@ export const TorrentTable: React.FC<TorrentTableProps> = ({
             />
             <TableHeader
               column="size"
-              label="Size"
+              label={t("table.size")}
               sortColumn={sortColumn}
               sortDirection={sortDirection}
               onSort={handleSort}
@@ -266,7 +307,7 @@ export const TorrentTable: React.FC<TorrentTableProps> = ({
             />
             <TableHeader
               column="progress"
-              label="Progress"
+              label={t("table.progress")}
               sortColumn={sortColumn}
               sortDirection={sortDirection}
               onSort={handleSort}
@@ -275,7 +316,7 @@ export const TorrentTable: React.FC<TorrentTableProps> = ({
             />
             <TableHeader
               column="downloadedBytes"
-              label="Recv"
+              label={t("table.recv")}
               sortColumn={sortColumn}
               sortDirection={sortDirection}
               onSort={handleSort}
@@ -284,7 +325,7 @@ export const TorrentTable: React.FC<TorrentTableProps> = ({
             />
             <TableHeader
               column="downSpeed"
-              label="↓ Speed"
+              label={t("table.downSpeed")}
               sortColumn={sortColumn}
               sortDirection={sortDirection}
               onSort={handleSort}
@@ -293,7 +334,7 @@ export const TorrentTable: React.FC<TorrentTableProps> = ({
             />
             <TableHeader
               column="upSpeed"
-              label="↑ Speed"
+              label={t("table.upSpeed")}
               sortColumn={sortColumn}
               sortDirection={sortDirection}
               onSort={handleSort}
@@ -302,7 +343,7 @@ export const TorrentTable: React.FC<TorrentTableProps> = ({
             />
             <TableHeader
               column="uploadedBytes"
-              label="Sent"
+              label={t("table.sent")}
               sortColumn={sortColumn}
               sortDirection={sortDirection}
               onSort={handleSort}
@@ -311,7 +352,7 @@ export const TorrentTable: React.FC<TorrentTableProps> = ({
             />
             <TableHeader
               column="eta"
-              label="ETA"
+              label={t("table.eta")}
               sortColumn={sortColumn}
               sortDirection={sortDirection}
               onSort={handleSort}
@@ -320,7 +361,7 @@ export const TorrentTable: React.FC<TorrentTableProps> = ({
             />
             <TableHeader
               column="peers"
-              label="Peers"
+              label={t("table.peers")}
               sortColumn={sortColumn}
               sortDirection={sortDirection}
               onSort={handleSort}
@@ -337,6 +378,45 @@ export const TorrentTable: React.FC<TorrentTableProps> = ({
           itemContent={itemContent}
         />
       </div>
+      {contextMenu && filteredTorrents && (
+        <TorrentContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          torrents={
+            selectedTorrentIds.size > 1 &&
+              selectedTorrentIds.has(contextMenu.targetId)
+              ? filteredTorrents.filter((t) => selectedTorrentIds.has(t.id))
+              : filteredTorrents.filter((t) => t.id === contextMenu.targetId)
+          }
+          onClose={() => setContextMenu(null)}
+          onRequestDelete={(list) => {
+            setTorrentsToDelete(list);
+            setShowDeleteModal(true);
+          }}
+          onRequestMove={(list) => {
+            setTorrentsToMove(list);
+            setShowMoveModal(true);
+          }}
+          onRequestRename={(torrent) => {
+            setTorrentToRename(torrent);
+          }}
+        />
+      )}
+      <DeleteTorrentModal
+        show={showDeleteModal}
+        onHide={() => setShowDeleteModal(false)}
+        torrents={torrentsToDelete}
+      />
+      <MoveTorrentModal
+        show={showMoveModal}
+        onHide={() => setShowMoveModal(false)}
+        torrents={torrentsToMove}
+      />
+      <RenameFilesModal
+        show={torrentToRename !== null}
+        onHide={() => setTorrentToRename(null)}
+        torrent={torrentToRename}
+      />
     </div>
   );
 };

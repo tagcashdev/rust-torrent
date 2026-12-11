@@ -15,6 +15,7 @@ use crate::{
 use crate::storage::{StorageFactory, TorrentStorage};
 
 use super::opened_file::OpenedFile;
+use super::renames;
 
 #[derive(Default, Clone, Copy)]
 pub struct FilesystemStorageFactory {}
@@ -30,6 +31,7 @@ impl StorageFactory for FilesystemStorageFactory {
         Ok(FilesystemStorage {
             output_folder: shared.options.output_folder.clone(),
             opened_files: Default::default(),
+            info_hash_hex: shared.info_hash.as_string(),
         })
     }
 
@@ -41,6 +43,7 @@ impl StorageFactory for FilesystemStorageFactory {
 pub struct FilesystemStorage {
     pub(crate) output_folder: PathBuf,
     pub(crate) opened_files: Vec<OpenedFile>,
+    pub(crate) info_hash_hex: String,
 }
 
 impl FilesystemStorage {
@@ -53,6 +56,7 @@ impl FilesystemStorage {
                 .map(|f| f.take_clone())
                 .collect::<anyhow::Result<Vec<_>>>()?,
             output_folder: self.output_folder.clone(),
+            info_hash_hex: self.info_hash_hex.clone(),
         })
     }
 }
@@ -87,8 +91,10 @@ impl TorrentStorage for FilesystemStorage {
         return of.lock_read()?.pwrite_all_vectored(offset, bufs);
     }
 
-    fn remove_file(&self, _file_id: usize, filename: &Path) -> anyhow::Result<()> {
-        Ok(std::fs::remove_file(self.output_folder.join(filename))?)
+    fn remove_file(&self, file_id: usize, filename: &Path) -> anyhow::Result<()> {
+        let rel = renames::get_renamed_path(&self.info_hash_hex, file_id)
+            .unwrap_or_else(|| filename.to_path_buf());
+        Ok(std::fs::remove_file(self.output_folder.join(rel))?)
     }
 
     fn ensure_file_length(&self, file_id: usize, len: u64) -> anyhow::Result<()> {
@@ -106,6 +112,7 @@ impl TorrentStorage for FilesystemStorage {
                 .map(|f| f.take_clone())
                 .collect::<anyhow::Result<Vec<_>>>()?,
             output_folder: self.output_folder.clone(),
+            info_hash_hex: self.info_hash_hex.clone(),
         }))
     }
 
@@ -128,9 +135,10 @@ impl TorrentStorage for FilesystemStorage {
         metadata: &TorrentMetadata,
     ) -> anyhow::Result<()> {
         let mut files = Vec::<OpenedFile>::new();
-        for file_details in metadata.file_infos.iter() {
+        for (file_idx, file_details) in metadata.file_infos.iter().enumerate() {
             let mut full_path = self.output_folder.clone();
-            let relative_path = &file_details.relative_filename;
+            let renamed = renames::get_renamed_path(&self.info_hash_hex, file_idx);
+            let relative_path = renamed.as_deref().unwrap_or(&file_details.relative_filename);
             full_path.push(relative_path);
 
             if file_details.attrs.padding {

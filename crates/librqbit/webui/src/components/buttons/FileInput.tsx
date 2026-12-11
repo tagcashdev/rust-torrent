@@ -3,6 +3,7 @@ import { UploadButton } from "./UploadButton";
 import { CgFileAdd } from "react-icons/cg";
 import { APIContext } from "../../context";
 import { useTorrentStore } from "../../stores/torrentStore";
+import { useT } from "../../i18n";
 
 export const FileInput = ({ className }: { className?: string }) => {
   const inputRef = useRef<HTMLInputElement>(
@@ -13,6 +14,7 @@ export const FileInput = ({ className }: { className?: string }) => {
   const API = useContext(APIContext);
 
   const refreshTorrents = useTorrentStore((state) => state.refreshTorrents);
+  const t = useT();
 
   const onFileChange = async () => {
     if (!inputRef?.current?.files) {
@@ -71,7 +73,7 @@ export const FileInput = ({ className }: { className?: string }) => {
         className={`group ${className}`}
       >
         <CgFileAdd className="text-blue-500 group-hover:text-white dark:text-white" />
-        <div>Upload .torrent File</div>
+        <div>{t("upload.torrentFile")}</div>
       </UploadButton>
     </>
   );

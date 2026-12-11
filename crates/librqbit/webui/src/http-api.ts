@@ -1,5 +1,9 @@
 import {
   AddTorrentResponse,
+  Category,
+  FsBrowseResponse,
+  TmdbConfigResponse,
+  TmdbInfo,
   ErrorDetails,
   LimitsConfig,
   ListTorrentsResponse,
@@ -203,5 +207,67 @@ export const API: RqbitAPI & { getVersion: () => Promise<string> } = {
   },
   setLimits: (limits: LimitsConfig): Promise<void> => {
     return makeRequest("POST", "/torrents/limits", limits, true);
+  },
+  getCategories: (): Promise<Category[]> => {
+    return makeRequest("GET", "/categories");
+  },
+  upsertCategory: (cat: Category & { old_name?: string }): Promise<Category[]> => {
+    return makeRequest("POST", "/categories", cat, true);
+  },
+  deleteCategory: (name: string): Promise<Category[]> => {
+    return makeRequest(
+      "DELETE",
+      `/categories/${encodeURIComponent(name)}`,
+      undefined,
+      true,
+    );
+  },
+  moveTorrent: (index: number, outputFolder: string): Promise<void> => {
+    return makeRequest(
+      "POST",
+      `/torrents/${index}/move`,
+      { output_folder: outputFolder },
+      true,
+    );
+  },
+  reannounce: (index: number): Promise<void> => {
+    return makeRequest("POST", `/torrents/${index}/reannounce`, undefined, true);
+  },
+  recheck: (index: number): Promise<void> => {
+    return makeRequest("POST", `/torrents/${index}/recheck`, undefined, true);
+  },
+  getTorrentRenames: (index: number): Promise<Record<string, string>> => {
+    return makeRequest("GET", `/torrents/${index}/renames`);
+  },
+  renameTorrentFile: (
+    index: number,
+    fileIdx: number,
+    newName: string,
+  ): Promise<{ renamed: boolean; id?: number }> => {
+    return makeRequest(
+      "POST",
+      `/torrents/${index}/rename_file`,
+      { file_idx: fileIdx, new_name: newName },
+      true,
+    );
+  },
+  browseFs: (path?: string): Promise<FsBrowseResponse> => {
+    const q = path ? `?path=${encodeURIComponent(path)}` : "";
+    return makeRequest("GET", `/fs/browse${q}`);
+  },
+  getTmdbConfig: (): Promise<TmdbConfigResponse> => {
+    return makeRequest("GET", "/tmdb/config");
+  },
+  setTmdbConfig: (apiKey: string, language?: string): Promise<void> => {
+    return makeRequest(
+      "POST",
+      "/tmdb/config",
+      { api_key: apiKey, language },
+      true,
+    );
+  },
+  getTorrentTmdb: (index: number, refresh?: boolean): Promise<TmdbInfo> => {
+    const q = refresh ? "?refresh=1" : "";
+    return makeRequest("GET", `/torrents/${index}/tmdb${q}`);
   },
 };

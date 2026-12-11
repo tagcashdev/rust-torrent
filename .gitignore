@@ -9,3 +9,10 @@
 .claude
 .serena/
 node_modules
+
+# Local runtime & secrets (rust-torrent fork)
+tmdb_config.json
+tmdb_cache.json
+categories.json
+file_renames.json
+rqbit.log

@@ -260,14 +260,14 @@ function generateLiveStats(
     time_remaining:
       etaSecs !== null
         ? {
-            human_readable:
-              etaSecs < 60
-                ? `${Math.floor(etaSecs)}s`
-                : etaSecs < 3600
-                  ? `${Math.floor(etaSecs / 60)}m`
-                  : `${Math.floor(etaSecs / 3600)}h ${Math.floor((etaSecs % 3600) / 60)}m`,
-            duration: { secs: Math.floor(etaSecs) },
-          }
+          human_readable:
+            etaSecs < 60
+              ? `${Math.floor(etaSecs)}s`
+              : etaSecs < 3600
+                ? `${Math.floor(etaSecs / 60)}m`
+                : `${Math.floor(etaSecs / 3600)}h ${Math.floor((etaSecs % 3600) / 60)}m`,
+          duration: { secs: Math.floor(etaSecs) },
+        }
         : null,
   };
 }
@@ -603,4 +603,42 @@ export const MockAPI: RqbitAPI & { getVersion: () => Promise<string> } = {
   setLimits: async (): Promise<void> => {
     await new Promise((r) => setTimeout(r, 50));
   },
+
+  getCategories: async () => [],
+  upsertCategory: async (cat) => [cat],
+  deleteCategory: async () => [],
+  moveTorrent: async (): Promise<void> => {
+    await new Promise((r) => setTimeout(r, 50));
+  },
+  reannounce: async (): Promise<void> => {
+    await new Promise((r) => setTimeout(r, 50));
+  },
+  recheck: async (): Promise<void> => {
+    await new Promise((r) => setTimeout(r, 50));
+  },
+  getTorrentRenames: async () => ({}),
+  renameTorrentFile: async () => {
+    await new Promise((r) => setTimeout(r, 50));
+    return { renamed: true };
+  },
+  browseFs: async (path?: string) => ({
+    current: path ?? "",
+    parent: null,
+    entries: [],
+  }),
+  getTmdbConfig: async () => ({
+    configured: false,
+    language: "fr-FR",
+    api_key_preview: "",
+  }),
+  setTmdbConfig: async () => { },
+  getTorrentTmdb: async () => ({
+    found: false,
+    title: null,
+    year: null,
+    media_type: null,
+    poster_url: null,
+    rating: null,
+    overview: null,
+  }),
 };

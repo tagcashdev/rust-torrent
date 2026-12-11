@@ -249,6 +249,38 @@ export interface JSONLogLine {
   spans: Span[];
 }
 
+export interface Category {
+  name: string;
+  output_folder: string;
+}
+
+export interface FsBrowseEntry {
+  name: string;
+  path: string;
+}
+
+export interface FsBrowseResponse {
+  current: string;
+  parent: string | null;
+  entries: FsBrowseEntry[];
+}
+
+export interface TmdbConfigResponse {
+  configured: boolean;
+  language: string;
+  api_key_preview: string;
+}
+
+export interface TmdbInfo {
+  found: boolean;
+  title: string | null;
+  year: string | null;
+  media_type: string | null;
+  poster_url: string | null;
+  rating: number | null;
+  overview: string | null;
+}
+
 export interface RqbitAPI {
   getPlaylistUrl: (index: number) => string | null;
   getStreamLogsUrl: () => string | null;
@@ -277,4 +309,20 @@ export interface RqbitAPI {
   stats: () => Promise<SessionStats>;
   getLimits: () => Promise<LimitsConfig>;
   setLimits: (limits: LimitsConfig) => Promise<void>;
+  getCategories: () => Promise<Category[]>;
+  upsertCategory: (cat: Category & { old_name?: string }) => Promise<Category[]>;
+  deleteCategory: (name: string) => Promise<Category[]>;
+  moveTorrent: (index: number, outputFolder: string) => Promise<void>;
+  reannounce: (index: number) => Promise<void>;
+  recheck: (index: number) => Promise<void>;
+  getTorrentRenames: (index: number) => Promise<Record<string, string>>;
+  renameTorrentFile: (
+    index: number,
+    fileIdx: number,
+    newName: string,
+  ) => Promise<{ renamed: boolean; id?: number }>;
+  browseFs: (path?: string) => Promise<FsBrowseResponse>;
+  getTmdbConfig: () => Promise<TmdbConfigResponse>;
+  setTmdbConfig: (apiKey: string, language?: string) => Promise<void>;
+  getTorrentTmdb: (index: number, refresh?: boolean) => Promise<TmdbInfo>;
 }

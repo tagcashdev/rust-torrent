@@ -10,6 +10,7 @@ import { Spinner } from "../Spinner";
 import { Modal } from "./Modal";
 import { ModalBody } from "./ModalBody";
 import { ModalFooter } from "./ModalFooter";
+import { useT } from "../../i18n";
 
 export const DeleteTorrentModal: React.FC<{
   show: boolean;
@@ -23,6 +24,7 @@ export const DeleteTorrentModal: React.FC<{
   const API = useContext(APIContext);
   const refreshTorrents = useTorrentStore((state) => state.refreshTorrents);
   const clearSelection = useUIStore((state) => state.clearSelection);
+  const t = useT();
 
   if (!show || torrents.length === 0) {
     return null;
@@ -66,16 +68,16 @@ export const DeleteTorrentModal: React.FC<{
 
   const isBulk = torrents.length > 1;
   const title = isBulk
-    ? `Delete ${torrents.length} torrents`
-    : "Delete torrent";
+    ? t("action.deleteCount", { count: torrents.length })
+    : t("modal.deleteTitle");
 
   return (
     <Modal isOpen={show} onClose={onHide} title={title}>
       <ModalBody>
         <p className="text-gray-700 dark:text-slate-300 mb-3">
           {isBulk
-            ? "Are you sure you want to delete the following torrents?"
-            : "Are you sure you want to delete this torrent?"}
+            ? t("modal.deleteConfirmMulti", { count: torrents.length })
+            : t("modal.deleteConfirmSingle", { name: "" })}
         </p>
 
         <div
@@ -110,7 +112,7 @@ export const DeleteTorrentModal: React.FC<{
             htmlFor="deleteFiles"
             className="ml-2 text-gray-700 dark:text-slate-300"
           >
-            Also delete downloaded files
+            {t("modal.deleteFiles")}
           </label>
         </div>
 

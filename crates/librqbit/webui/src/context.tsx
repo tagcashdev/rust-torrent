@@ -53,4 +53,40 @@ export const APIContext = createContext<RqbitAPI>({
   setLimits: function (limits: LimitsConfig): Promise<void> {
     throw new Error("Function not implemented.");
   },
+  getCategories: function () {
+    throw new Error("Function not implemented.");
+  },
+  upsertCategory: function () {
+    throw new Error("Function not implemented.");
+  },
+  deleteCategory: function () {
+    throw new Error("Function not implemented.");
+  },
+  moveTorrent: function () {
+    throw new Error("Function not implemented.");
+  },
+  reannounce: function () {
+    throw new Error("Function not implemented.");
+  },
+  recheck: function () {
+    throw new Error("Function not implemented.");
+  },
+  getTorrentRenames: function () {
+    throw new Error("Function not implemented.");
+  },
+  renameTorrentFile: function () {
+    throw new Error("Function not implemented.");
+  },
+  browseFs: function () {
+    throw new Error("Function not implemented.");
+  },
+  getTmdbConfig: function () {
+    throw new Error("Function not implemented.");
+  },
+  setTmdbConfig: function () {
+    throw new Error("Function not implemented.");
+  },
+  getTorrentTmdb: function () {
+    throw new Error("Function not implemented.");
+  },
 });

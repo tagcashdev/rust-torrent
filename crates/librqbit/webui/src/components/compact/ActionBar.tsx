@@ -19,6 +19,7 @@ import {
   StatusFilter,
   STATUS_FILTER_LABELS,
 } from "../../helper/torrentFilters";
+import { useT, TranslationKey } from "../../i18n";
 
 interface ActionBarProps {
   // When true, hides search/filter/selection count (for use in modal)
@@ -41,6 +42,7 @@ export const ActionBar: React.FC<ActionBarProps> = ({ hideFilters }) => {
     Pick<TorrentListItem, "id" | "name">[]
   >([]);
   const [localSearch, setLocalSearch] = useState(searchQuery);
+  const t = useT();
 
   // Debounced update to store
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -125,7 +127,7 @@ export const ActionBar: React.FC<ActionBarProps> = ({ hideFilters }) => {
         variant="secondary"
       >
         <FaPlay className="w-2.5 h-2.5" />
-        Resume
+        {t("action.resume")}
       </Button>
       <Button
         onClick={pauseSelected}
@@ -133,7 +135,7 @@ export const ActionBar: React.FC<ActionBarProps> = ({ hideFilters }) => {
         variant="secondary"
       >
         <FaPause className="w-2.5 h-2.5" />
-        Pause
+        {t("action.pause")}
       </Button>
       <Button
         onClick={openDeleteModal}
@@ -141,14 +143,14 @@ export const ActionBar: React.FC<ActionBarProps> = ({ hideFilters }) => {
         variant="danger"
       >
         <FaTrash className="w-2.5 h-2.5" />
-        Delete
+        {t("action.delete")}
       </Button>
 
       {!hideFilters && (
         <>
           {hasSelection && (
             <span className="ml-1.5 text-secondary">
-              {selectedCount} selected
+              {t("action.selected", { count: selectedCount })}
             </span>
           )}
 
@@ -164,7 +166,7 @@ export const ActionBar: React.FC<ActionBarProps> = ({ hideFilters }) => {
             {(Object.keys(STATUS_FILTER_LABELS) as StatusFilter[]).map(
               (status) => (
                 <option key={status} value={status}>
-                  {STATUS_FILTER_LABELS[status]}
+                  {t(`filter.${status}` as TranslationKey)}
                 </option>
               ),
             )}
@@ -178,7 +180,7 @@ export const ActionBar: React.FC<ActionBarProps> = ({ hideFilters }) => {
               data-search-input
               value={localSearch}
               onChange={handleSearchChange}
-              placeholder="Search..."
+              placeholder={t("filter.searchPlaceholder")}
               className="pl-7 pr-7 py-1 w-48 text-sm bg-surface border border-divider rounded focus:outline-none focus:border-primary placeholder:text-tertiary"
             />
             {localSearch && (

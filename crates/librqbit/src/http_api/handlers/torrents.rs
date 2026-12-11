@@ -237,6 +237,272 @@ pub async fn h_torrent_action_delete(
 }
 
 #[derive(Deserialize)]
+pub struct MoveTorrentRequest {
+    output_folder: String,
+}
+
+fn move_file_cross_device(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
+    if let Some(parent) = dst.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    match std::fs::rename(src, dst) {
+        Ok(()) => Ok(()),
+        Err(_) => {
+            std::fs::copy(src, dst)?;
+            std::fs::remove_file(src)?;
+            Ok(())
+        }
+    }
+}
+
+pub(super) async fn move_torrent_internal(
+    state: &ApiState,
+    idx: TorrentIdOrHash,
+    new_folder_str: String,
+) -> Result<Option<usize>> {
+    let handle = state.api.mgr_handle(idx)?;
+    let old_folder = handle.shared().options.output_folder.clone();
+    let new_folder = std::path::PathBuf::from(&new_folder_str);
+
+    if old_folder == new_folder {
+        return Ok(None);
+    }
+
+    let info_hash_hex = handle.info_hash().as_string();
+    let was_paused = handle.is_paused();
+    let (torrent_bytes, rel_files) = handle
+        .with_metadata(|meta| {
+            let files: Vec<std::path::PathBuf> = meta
+                .info
+                .iter_file_details()
+                .enumerate()
+                .map(|(file_idx, fd)| {
+                    crate::storage::filesystem::renames::get_renamed_path(&info_hash_hex, file_idx)
+                        .unwrap_or_else(|| fd.filename.to_pathbuf())
+                })
+                .collect();
+            (meta.torrent_bytes.clone(), files)
+        })
+        .with_status_error(StatusCode::PRECONDITION_FAILED, "torrent metadata not ready")?;
+
+    if !was_paused {
+        let _ = state.api.session().pause(&handle).await;
+    }
+
+    let old_base = old_folder.clone();
+    let new_base = new_folder.clone();
+    tokio::task::spawn_blocking(move || -> std::io::Result<()> {
+        std::fs::create_dir_all(&new_base)?;
+        for rel in rel_files {
+            let src = old_base.join(&rel);
+            let dst = new_base.join(&rel);
+            if src.exists() && src != dst {
+                move_file_cross_device(&src, &dst)?;
+            }
+        }
+        Ok(())
+    })
+    .await
+    .with_status_error(StatusCode::INTERNAL_SERVER_ERROR, "join error")?
+    .with_status_error(StatusCode::INTERNAL_SERVER_ERROR, "move failed")?;
+
+    state.api.session().delete(idx, false).await?;
+
+    let add_res = state
+        .api
+        .session()
+        .add_torrent(
+            crate::AddTorrent::from_bytes(torrent_bytes),
+            Some(crate::AddTorrentOptions {
+                output_folder: Some(new_folder_str),
+                overwrite: true,
+                paused: was_paused,
+                ..Default::default()
+            }),
+        )
+        .await?;
+
+    Ok(add_res.into_handle().map(|h| h.id()))
+}
+
+pub async fn h_torrent_action_move(
+    State(state): State<ApiState>,
+    Path(idx): Path<TorrentIdOrHash>,
+    axum::Json(req): axum::Json<MoveTorrentRequest>,
+) -> Result<impl IntoResponse> {
+    let new_folder_str = req.output_folder.trim().to_string();
+    if new_folder_str.is_empty() {
+        return Err(anyhow::anyhow!("output_folder is required"))
+            .with_status_error(StatusCode::BAD_REQUEST, "output_folder is required");
+    }
+
+    match move_torrent_internal(&state, idx, new_folder_str).await? {
+        Some(new_id) => Ok(axum::Json(serde_json::json!({ "moved": true, "id": new_id }))),
+        None => Ok(axum::Json(serde_json::json!({ "moved": false }))),
+    }
+}
+
+pub async fn h_torrent_action_reannounce(
+    State(state): State<ApiState>,
+    Path(idx): Path<TorrentIdOrHash>,
+) -> Result<impl IntoResponse> {
+    let handle = state.api.mgr_handle(idx)?;
+    if !handle.is_paused() {
+        let _ = state.api.session().pause(&handle).await;
+    }
+    state.api.session().unpause(&handle).await?;
+    Ok(axum::Json(serde_json::json!({ "ok": true })))
+}
+
+pub async fn h_torrent_renames_get(
+    State(state): State<ApiState>,
+    Path(idx): Path<TorrentIdOrHash>,
+) -> Result<impl IntoResponse> {
+    let handle = state.api.mgr_handle(idx)?;
+    let info_hash_hex = handle.info_hash().as_string();
+    let renames = crate::storage::filesystem::renames::get_torrent_renames(&info_hash_hex);
+    Ok(axum::Json(renames))
+}
+
+#[derive(Deserialize)]
+pub struct RenameFileRequest {
+    file_idx: usize,
+    new_name: String,
+}
+
+pub async fn h_torrent_rename_file(
+    State(state): State<ApiState>,
+    Path(idx): Path<TorrentIdOrHash>,
+    axum::Json(req): axum::Json<RenameFileRequest>,
+) -> Result<impl IntoResponse> {
+    let new_name_trimmed = req.new_name.trim().to_string();
+    if new_name_trimmed.is_empty() {
+        return Err(anyhow::anyhow!("new_name is required"))
+            .with_status_error(StatusCode::BAD_REQUEST, "new_name is required");
+    }
+    let new_rel = std::path::PathBuf::from(&new_name_trimmed);
+    if new_rel.is_absolute()
+        || new_rel
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err(anyhow::anyhow!("invalid relative path"))
+            .with_status_error(StatusCode::BAD_REQUEST, "invalid relative path");
+    }
+
+    let handle = state.api.mgr_handle(idx)?;
+    let info_hash_hex = handle.info_hash().as_string();
+    let was_paused = handle.is_paused();
+    let output_folder = handle.shared().options.output_folder.clone();
+    let output_folder_str = output_folder.to_string_lossy().to_string();
+
+    let (torrent_bytes, original_rel) = handle
+        .with_metadata(|meta| {
+            let orig = meta
+                .info
+                .iter_file_details()
+                .nth(req.file_idx)
+                .map(|fd| fd.filename.to_pathbuf());
+            (meta.torrent_bytes.clone(), orig)
+        })
+        .with_status_error(StatusCode::PRECONDITION_FAILED, "torrent metadata not ready")?;
+
+    let original_rel = original_rel
+        .ok_or_else(|| anyhow::anyhow!("file_idx out of bounds"))
+        .with_status_error(StatusCode::BAD_REQUEST, "file_idx out of bounds")?;
+
+    let current_rel =
+        crate::storage::filesystem::renames::get_renamed_path(&info_hash_hex, req.file_idx)
+            .unwrap_or_else(|| original_rel.clone());
+
+    if current_rel == new_rel {
+        return Ok(axum::Json(serde_json::json!({ "renamed": false })));
+    }
+
+    if !was_paused {
+        let _ = state.api.session().pause(&handle).await;
+    }
+
+    let src = output_folder.join(&current_rel);
+    let dst = output_folder.join(&new_rel);
+    tokio::task::spawn_blocking(move || -> std::io::Result<()> {
+        if src.exists() && src != dst {
+            move_file_cross_device(&src, &dst)?;
+        }
+        Ok(())
+    })
+    .await
+    .with_status_error(StatusCode::INTERNAL_SERVER_ERROR, "join error")?
+    .with_status_error(StatusCode::INTERNAL_SERVER_ERROR, "rename failed")?;
+
+    let stored = if new_rel == original_rel {
+        None
+    } else {
+        Some(new_name_trimmed)
+    };
+    crate::storage::filesystem::renames::set_renamed_path(&info_hash_hex, req.file_idx, stored)
+        .with_status_error(StatusCode::INTERNAL_SERVER_ERROR, "failed to save rename")?;
+
+    state.api.session().delete(idx, false).await?;
+
+    let add_res = state
+        .api
+        .session()
+        .add_torrent(
+            crate::AddTorrent::from_bytes(torrent_bytes),
+            Some(crate::AddTorrentOptions {
+                output_folder: Some(output_folder_str),
+                overwrite: true,
+                paused: was_paused,
+                ..Default::default()
+            }),
+        )
+        .await?;
+
+    let new_id = add_res.into_handle().map(|h| h.id());
+    Ok(axum::Json(serde_json::json!({ "renamed": true, "id": new_id })))
+}
+
+pub async fn h_torrent_action_recheck(
+    State(state): State<ApiState>,
+    Path(idx): Path<TorrentIdOrHash>,
+) -> Result<impl IntoResponse> {
+    let handle = state.api.mgr_handle(idx)?;
+    let was_paused = handle.is_paused();
+    let output_folder = handle
+        .shared()
+        .options
+        .output_folder
+        .to_string_lossy()
+        .to_string();
+    let torrent_bytes = handle
+        .with_metadata(|meta| meta.torrent_bytes.clone())
+        .with_status_error(StatusCode::PRECONDITION_FAILED, "torrent metadata not ready")?;
+
+    if !was_paused {
+        let _ = state.api.session().pause(&handle).await;
+    }
+
+    state.api.session().delete(idx, false).await?;
+
+    state
+        .api
+        .session()
+        .add_torrent(
+            crate::AddTorrent::from_bytes(torrent_bytes),
+            Some(crate::AddTorrentOptions {
+                output_folder: Some(output_folder),
+                overwrite: true,
+                paused: was_paused,
+                ..Default::default()
+            }),
+        )
+        .await?;
+
+    Ok(axum::Json(serde_json::json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
 pub struct UpdateOnlyFilesRequest {
     only_files: Vec<usize>,
 }

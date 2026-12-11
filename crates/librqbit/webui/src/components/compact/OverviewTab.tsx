@@ -1,9 +1,12 @@
+import { useContext, useEffect, useState } from "react";
 import {
   TorrentListItem,
+  TmdbInfo,
   STATE_INITIALIZING,
   STATE_LIVE,
   STATE_PAUSED,
 } from "../../api-types";
+import { APIContext } from "../../context";
 import { formatBytes } from "../../helper/formatBytes";
 import { getCompletionETA } from "../../helper/getCompletionETA";
 import { PlaylistLink } from "../buttons/PlaylistButton";
@@ -26,7 +29,26 @@ const LV: React.FC<{
 );
 
 export const OverviewTab: React.FC<OverviewTabProps> = ({ torrent }) => {
+  const API = useContext(APIContext);
+  const [tmdb, setTmdb] = useState<TmdbInfo | null>(null);
   const statsResponse = torrent?.stats ?? null;
+
+  useEffect(() => {
+    if (!torrent) {
+      setTmdb(null);
+      return;
+    }
+    let cancelled = false;
+    setTmdb(null);
+    API.getTorrentTmdb(torrent.id)
+      .then((res) => {
+        if (!cancelled) setTmdb(res);
+      })
+      .catch(() => { });
+    return () => {
+      cancelled = true;
+    };
+  }, [torrent?.id, API]);
 
   if (!torrent || !statsResponse) {
     return <div className="p-3 text-tertiary">Loading...</div>;
@@ -98,76 +120,96 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ torrent }) => {
         </div>
       )}
 
-      {/* Main stats line */}
-      <div className="flex flex-wrap gap-x-4 gap-y-1">
-        <span>
-          <LV label="Progress" value={`${progressPct.toFixed(1)}%`} />
-          <span className="text-tertiary">
-            {" "}
-            ({formatBytes(progressBytes)}/{formatBytes(totalBytes)})
-          </span>
-        </span>
-        <span>
-          <LV label="Down" value={downSpeed} />
-        </span>
-        <span>
-          <LV label="Up" value={upSpeed} />
-          <span className="text-tertiary">
-            {" "}
-            ({formatBytes(totalUploadedBytes)} total)
-          </span>
-        </span>
-        <span>
-          <LV label="ETA" value={finished ? "Complete" : eta} />
-        </span>
-      </div>
-
-      {/* Pieces + Peers line */}
-      <div className="flex flex-wrap gap-x-4 gap-y-1">
-        {totalPieces > 0 && (
-          <span>
-            <LV
-              label="Pieces"
-              value={`${downloadedPieces.toLocaleString()}/${totalPieces.toLocaleString()}`}
-            />
-            {pieceSize > 0 && (
+      {/* Main stats + TMDb poster */}
+      <div className="flex gap-4 items-start">
+        {tmdb?.found && tmdb.poster_url && (
+          <img
+            src={tmdb.poster_url}
+            alt={tmdb.title ?? name}
+            title={[
+              tmdb.title,
+              tmdb.year ? `(${tmdb.year})` : null,
+              tmdb.rating ? `★ ${tmdb.rating.toFixed(1)}` : null,
+              tmdb.overview,
+            ]
+              .filter(Boolean)
+              .join("\n")}
+            className="w-24 sm:w-28 rounded-md shadow-md object-cover shrink-0 border border-divider"
+          />
+        )}
+        <div className="flex-1 min-w-0 flex flex-col gap-3">
+          {/* Main stats line */}
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            <span>
+              <LV label="Progress" value={`${progressPct.toFixed(1)}%`} />
               <span className="text-tertiary">
                 {" "}
-                ({formatBytes(pieceSize)} each)
+                ({formatBytes(progressBytes)}/{formatBytes(totalBytes)})
+              </span>
+            </span>
+            <span>
+              <LV label="Down" value={downSpeed} />
+            </span>
+            <span>
+              <LV label="Up" value={upSpeed} />
+              <span className="text-tertiary">
+                {" "}
+                ({formatBytes(totalUploadedBytes)} total)
+              </span>
+            </span>
+            <span>
+              <LV label="ETA" value={finished ? "Complete" : eta} />
+            </span>
+          </div>
+
+          {/* Pieces + Peers line */}
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            {totalPieces > 0 && (
+              <span>
+                <LV
+                  label="Pieces"
+                  value={`${downloadedPieces.toLocaleString()}/${totalPieces.toLocaleString()}`}
+                />
+                {pieceSize > 0 && (
+                  <span className="text-tertiary">
+                    {" "}
+                    ({formatBytes(pieceSize)} each)
+                  </span>
+                )}
               </span>
             )}
-          </span>
-        )}
-        {peers && (
-          <span>
-            <LV label="Peers" value="" />
-            <span className="text-success">{peers.live}</span>
-            <span className="text-tertiary"> live, </span>
-            <span className="text-primary">{peers.connecting}</span>
-            <span className="text-tertiary"> connecting, </span>
-            <span className="text-warning">{peers.queued}</span>
-            <span className="text-tertiary"> queued, </span>
-            <span>{peers.seen}</span>
-            <span className="text-tertiary"> seen, </span>
-            <span className="text-error">{peers.dead}</span>
-            <span className="text-tertiary"> dead</span>
-          </span>
-        )}
-      </div>
+            {peers && (
+              <span>
+                <LV label="Peers" value="" />
+                <span className="text-success">{peers.live}</span>
+                <span className="text-tertiary"> live, </span>
+                <span className="text-primary">{peers.connecting}</span>
+                <span className="text-tertiary"> connecting, </span>
+                <span className="text-warning">{peers.queued}</span>
+                <span className="text-tertiary"> queued, </span>
+                <span>{peers.seen}</span>
+                <span className="text-tertiary"> seen, </span>
+                <span className="text-error">{peers.dead}</span>
+                <span className="text-tertiary"> dead</span>
+              </span>
+            )}
+          </div>
 
-      {/* Metadata */}
-      <div className="flex flex-col gap-1">
-        <div className="truncate">
-          <LV label="Hash" value={infoHash} mono />
-        </div>
-        <div className="truncate">
-          <LV label="Output" value={torrent.output_folder} mono />
-        </div>
-        <div className="truncate">
-          <LV
-            label="Playlist"
-            value={<PlaylistLink torrentId={torrent.id} />}
-          />
+          {/* Metadata */}
+          <div className="flex flex-col gap-1">
+            <div className="truncate">
+              <LV label="Hash" value={infoHash} mono />
+            </div>
+            <div className="truncate">
+              <LV label="Output" value={torrent.output_folder} mono />
+            </div>
+            <div className="truncate">
+              <LV
+                label="Playlist"
+                value={<PlaylistLink torrentId={torrent.id} />}
+              />
+            </div>
+          </div>
         </div>
       </div>
 

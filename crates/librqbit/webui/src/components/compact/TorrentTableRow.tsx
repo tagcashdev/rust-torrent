@@ -3,12 +3,14 @@ import { StatusIcon } from "../StatusIcon";
 import { formatBytes } from "../../helper/formatBytes";
 import { getCompletionETA } from "../../helper/getCompletionETA";
 import { memo } from "react";
+import { useT } from "../../i18n";
 
 interface TorrentTableRowProps {
   torrent: TorrentListItem;
   isSelected: boolean;
   onRowClick: (id: number, e: React.MouseEvent) => void;
   onCheckboxChange: (id: number) => void;
+  onContextMenu: (torrent: TorrentListItem, e: React.MouseEvent) => void;
 }
 
 const TorrentTableRowUnmemoized: React.FC<TorrentTableRowProps> = ({
@@ -16,6 +18,7 @@ const TorrentTableRowUnmemoized: React.FC<TorrentTableRowProps> = ({
   isSelected,
   onRowClick,
   onCheckboxChange,
+  onContextMenu,
 }) => {
   const stats = torrent.stats;
   const state = stats?.state ?? "";
@@ -38,12 +41,14 @@ const TorrentTableRowUnmemoized: React.FC<TorrentTableRowProps> = ({
   const peerStats = stats?.live?.snapshot.peer_stats;
   const peersDisplay = peerStats ? `${peerStats.live}/${peerStats.seen}` : "-";
 
+  const t = useT();
   const eta = stats ? getCompletionETA(stats) : "-";
-  const displayEta = finished ? "Done" : eta;
+  const displayEta = finished ? t("state.done") : eta;
 
   const name = torrent.name ?? "";
 
   const handleRowClick = (e: React.MouseEvent) => {
+    if (e.button === 2) return;
     onRowClick(torrent.id, e);
   };
 
@@ -63,6 +68,7 @@ const TorrentTableRowUnmemoized: React.FC<TorrentTableRowProps> = ({
       <tbody>
         <tr
           onMouseDown={handleRowClick}
+          onContextMenu={(e) => onContextMenu(torrent, e)}
           className={`cursor-pointer border-b border-divider text-sm h-8 ${
             isSelected ? "bg-primary/10" : "hover:bg-surface-raised"
           }`}
@@ -93,7 +99,7 @@ const TorrentTableRowUnmemoized: React.FC<TorrentTableRowProps> = ({
           </td>
           <td className={cellBase}>
             <div className="truncate" title={name}>
-              {name || "Loading..."}
+              {name || t("state.loading")}
             </div>
             {error && (
               <div className="truncate text-sm text-error" title={error}>

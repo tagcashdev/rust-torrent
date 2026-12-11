@@ -4,6 +4,7 @@ import { IconButton } from "./buttons/IconButton";
 import { ViewModeToggle } from "./ViewModeToggle";
 import { DarkMode } from "../helper/darkMode";
 import { ConfigModal } from "./config/ConfigModal";
+import { useI18nStore, useT } from "../i18n";
 
 interface SettingsButtonsProps {
   onLogsClick: () => void;
@@ -16,6 +17,9 @@ export const SettingsButtons: React.FC<SettingsButtonsProps> = ({
 }) => {
   const [isDark, setIsDark] = useState(DarkMode.isDark());
   const [configOpen, setConfigOpen] = useState(false);
+  const locale = useI18nStore((s) => s.locale);
+  const toggleLocale = useI18nStore((s) => s.toggleLocale);
+  const t = useT();
 
   const handleDarkModeToggle = () => {
     DarkMode.toggle();
@@ -33,7 +37,7 @@ export const SettingsButtons: React.FC<SettingsButtonsProps> = ({
       ))}
       {showBuiltInConfigButton && (
         <>
-          <IconButton onClick={() => setConfigOpen(true)} title="Configure">
+          <IconButton onClick={() => setConfigOpen(true)} title={t("settings.configure")}>
             <BsSliders2 />
           </IconButton>
           <ConfigModal
@@ -42,11 +46,16 @@ export const SettingsButtons: React.FC<SettingsButtonsProps> = ({
           />
         </>
       )}
-      <IconButton onClick={onLogsClick} title="View logs">
+      <IconButton onClick={onLogsClick} title={t("settings.viewLogs")}>
         <BsBodyText />
       </IconButton>
-      <IconButton onClick={handleDarkModeToggle} title="Toggle dark mode">
+      <IconButton onClick={handleDarkModeToggle} title={t("settings.toggleDarkMode")}>
         {isDark ? <BsSun /> : <BsMoon />}
+      </IconButton>
+      <IconButton onClick={toggleLocale} title={t("settings.language")}>
+        <span className="text-xs font-bold uppercase w-4 h-4 flex items-center justify-center">
+          {locale}
+        </span>
       </IconButton>
       <ViewModeToggle />
     </div>

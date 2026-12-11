@@ -1,5 +1,6 @@
 import { useContext, useEffect, useState } from "react";
-import { AddTorrentResponse, AddTorrentOptions } from "../../api-types";
+import { FaFolderOpen } from "react-icons/fa";
+import { AddTorrentResponse, AddTorrentOptions, Category } from "../../api-types";
 import { APIContext } from "../../context";
 import { ErrorComponent } from "../ErrorComponent";
 import { ErrorWithLabel } from "../../rqbit-web";
@@ -13,6 +14,8 @@ import { FormInput } from "../forms/FormInput";
 import { Form } from "../forms/Form";
 import { FileListInput } from "../FileListInput";
 import { useTorrentStore } from "../../stores/torrentStore";
+import { useT } from "../../i18n";
+import { FolderPickerModal } from "./FolderPickerModal";
 
 export const FileSelectionModal = (props: {
   onHide: () => void;
@@ -34,8 +37,18 @@ export const FileSelectionModal = (props: {
   const [uploadError, setUploadError] = useState<ErrorWithLabel | null>(null);
   const [unpopularTorrent, setUnpopularTorrent] = useState(false);
   const [outputFolder, setOutputFolder] = useState<string>("");
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState<string>("");
+  const [pickerOpen, setPickerOpen] = useState(false);
   const refreshTorrents = useTorrentStore((state) => state.refreshTorrents);
   const API = useContext(APIContext);
+  const t = useT();
+
+  useEffect(() => {
+    API.getCategories()
+      .then(setCategories)
+      .catch(() => {});
+  }, [API]);
 
   useEffect(() => {
     setSelectedFiles(
@@ -50,6 +63,7 @@ export const FileSelectionModal = (props: {
       ),
     );
     setOutputFolder(listTorrentResponse?.output_folder || "");
+    setSelectedCategory("");
   }, [listTorrentResponse]);
 
   const clear = () => {
@@ -113,12 +127,64 @@ export const FileSelectionModal = (props: {
     } else if (listTorrentResponse) {
       return (
         <Form>
-          <FormInput
-            label="Output folder"
-            name="output_folder"
-            inputType="text"
-            value={outputFolder}
-            onChange={(e) => setOutputFolder(e.target.value)}
+          {categories.length > 0 && (
+            <div className="mb-3">
+              <label className="block text-sm font-medium mb-1">
+                {t("category.label")}
+              </label>
+              <select
+                value={selectedCategory}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSelectedCategory(val);
+                  const found = categories.find((c) => c.name === val);
+                  if (found) {
+                    setOutputFolder(found.output_folder);
+                  } else if (listTorrentResponse?.output_folder) {
+                    setOutputFolder(listTorrentResponse.output_folder);
+                  }
+                }}
+                className="w-full px-2.5 py-1.5 text-sm bg-surface border border-divider rounded focus:outline-none focus:border-primary"
+              >
+                <option value="">{t("category.none")}</option>
+                {categories.map((c) => (
+                  <option key={c.name} value={c.name}>
+                    {c.name} ({c.output_folder})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div className="flex items-end gap-1.5">
+            <div className="flex-1 min-w-0">
+              <FormInput
+                label={t("modal.outputFolder")}
+                name="output_folder"
+                inputType="text"
+                value={outputFolder}
+                onChange={(e) => {
+                  setSelectedCategory("");
+                  setOutputFolder(e.target.value);
+                }}
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setPickerOpen(true)}
+              className="mb-1 px-2.5 py-2 text-sm bg-surface border border-divider rounded hover:bg-surface-raised cursor-pointer"
+              title={t("fs.browse")}
+            >
+              <FaFolderOpen className="w-4 h-4 text-secondary" />
+            </button>
+          </div>
+          <FolderPickerModal
+            show={pickerOpen}
+            initialPath={outputFolder}
+            onSelect={(p) => {
+              setSelectedCategory("");
+              setOutputFolder(p);
+            }}
+            onClose={() => setPickerOpen(false)}
           />
 
           <Fieldset>

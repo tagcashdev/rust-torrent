@@ -1,6 +1,9 @@
 import React, { useContext, useEffect, useState } from "react";
 import { TabbedConfigModal } from "../modal/TabbedConfigModal";
 import { RateLimitsTab } from "./RateLimitsTab";
+import { CategoriesTab } from "./CategoriesTab";
+import { TmdbTab } from "./TmdbTab";
+import { useT } from "../../i18n";
 import { APIContext } from "../../context";
 import { LimitsConfig, ErrorDetails } from "../../api-types";
 import { ErrorWithLabel } from "../../rqbit-web";
@@ -26,6 +29,7 @@ export const ConfigModal: React.FC<ConfigModalProps> = ({
   const [error, setError] = useState<ErrorWithLabel | null>(null);
 
   const API = useContext(APIContext);
+  const t = useT();
 
   useEffect(() => {
     if (isOpen) {
@@ -88,6 +92,16 @@ export const ConfigModal: React.FC<ConfigModalProps> = ({
               }
             />
           ),
+        },
+        {
+          id: "categories",
+          label: t("modal.categories"),
+          content: <CategoriesTab />,
+        },
+        {
+          id: "tmdb",
+          label: t("modal.tmdb"),
+          content: <TmdbTab />,
         },
         {
           id: "other",
